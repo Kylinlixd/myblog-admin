@@ -5,6 +5,11 @@
       <span>{{ t('login.captchaLoadFailed') }}</span>
       <button type="button" @click="load">{{ t('login.captchaRetry') }}</button>
     </div>
+    <div v-else-if="verified" class="slider-captcha__verified" role="status">
+      <span class="slider-captcha__verified-badge" aria-hidden="true"><CheckOutlined /></span>
+      <span class="slider-captcha__verified-text">{{ t('login.captchaVerified') }}</span>
+      <button type="button" class="slider-captcha__refresh" @click="load">{{ t('login.captchaRefresh') }}</button>
+    </div>
     <template v-else-if="challenge">
       <div class="slider-captcha__stage" :style="{ aspectRatio: `${imageWidth} / ${imageHeight}` }">
         <img class="slider-captcha__bg" :src="challenge.bg_image" alt="" draggable="false" />
@@ -13,7 +18,7 @@
       <div class="slider-captcha__controls">
         <div ref="track" class="slider-captcha__track">
           <span class="slider-captcha__fill" :style="{ width: `calc(${handleX}px + 44px)` }" aria-hidden="true" />
-          <span v-if="!hasMoved && !verified" class="slider-captcha__hint">{{ t('login.captchaPrompt') }}</span>
+          <span v-if="!hasMoved" class="slider-captcha__hint">{{ t('login.captchaPrompt') }}</span>
           <button
             ref="handle"
             type="button"
@@ -24,21 +29,18 @@
             :aria-valuemax="maxOffset"
             :aria-valuenow="offset"
             :aria-label="t('login.captchaSliderAria')"
-            :disabled="verified"
             @pointerdown="startDrag"
             @pointermove="onPointerMove"
             @pointerup="endDrag"
             @pointercancel="endDrag"
             @keydown="onKeydown"
           >
-            <CheckOutlined v-if="verified" />
-            <RightOutlined v-else />
+            <RightOutlined />
           </button>
         </div>
-        <button v-if="!verified" type="button" class="slider-captcha__refresh" @click="load">
+        <button type="button" class="slider-captcha__refresh" @click="load">
           {{ t('login.captchaRefresh') }}
         </button>
-        <span v-else class="slider-captcha__ok">{{ t('login.captchaVerified') }}</span>
       </div>
     </template>
   </div>
@@ -51,7 +53,7 @@ import { CheckOutlined, RightOutlined } from '@ant-design/icons-vue'
 import { getLoginCaptcha } from '@/api/auth'
 import { t } from '@/i18n'
 
-const emit = defineEmits(['verified'])
+const emit = defineEmits(['verified', 'reset'])
 
 const challenge = ref(null)
 const loading = ref(false)
@@ -150,6 +152,8 @@ async function load() {
   verified.value = false
   handleX.value = 0
   challenge.value = null
+  // 用户主动换题或登录失败重置时，父组件必须丢弃旧的验证凭证
+  emit('reset')
   try {
     const response = await getLoginCaptcha()
     const data = response?.data || response
@@ -187,7 +191,9 @@ defineExpose({ reset: load, reload: load })
 .slider-captcha__hint { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding-left: 48px; color: #7c8798; font-size: 12px; white-space: nowrap; pointer-events: none; }
 .slider-captcha__handle { position: absolute; top: 0; left: 0; z-index: 1; display: grid; width: 44px; height: 44px; padding: 0; border: 1px solid rgb(49 91 234 / 24%); border-radius: 50%; background: #fff; box-shadow: 0 4px 12px rgb(49 91 234 / 20%); color: var(--color-primary, #315bea); cursor: grab; place-items: center; touch-action: none; transition: transform .12s ease; }
 .slider-captcha.is-dragging .slider-captcha__handle { cursor: grabbing; transition: none; }
-.slider-captcha__handle:disabled { cursor: default; border-color: rgb(22 163 74 / 32%); color: #16a34a; box-shadow: 0 4px 12px rgb(22 163 74 / 18%); }
 .slider-captcha__refresh { border: 0; padding: 4px 2px; color: var(--color-primary, #315bea); background: transparent; cursor: pointer; font: inherit; font-size: 12px; font-weight: 650; white-space: nowrap; }
-.slider-captcha__ok { color: #16a34a; font-size: 12px; font-weight: 650; white-space: nowrap; }
+.slider-captcha__verified { display: flex; min-height: 48px; align-items: center; gap: 10px; padding: 0 14px; border: 1px solid rgb(22 163 74 / 26%); border-radius: 12px; background: #f0fdf4; color: #15803d; font-size: 13px; font-weight: 650; }
+.slider-captcha__verified-badge { display: grid; flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%; background: #16a34a; color: #fff; font-size: 13px; place-items: center; }
+.slider-captcha__verified-text { flex: 1; }
+.slider-captcha__verified .slider-captcha__refresh { color: #15803d; }
 </style>

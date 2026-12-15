@@ -1032,7 +1032,7 @@
   "login.captchaLoading": "슬라이드 인증을 불러오는 중…",
   "login.captchaLoadFailed": "슬라이드 인증을 불러오지 못했습니다",
   "login.captchaRetry": "다시 시도",
-  "login.captchaVerified": "인증 완료",
+  "login.captchaVerified": "인증됨",
   "login.captchaRefresh": "새로고침",
   "login.captchaSliderAria": "슬라이드 인증 핸들",
   "login.captchaRequired": "먼저 슬라이드 인증을 완료하세요",

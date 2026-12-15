@@ -51,7 +51,7 @@
             </a-input-password>
           </a-form-item>
           <div class="login-captcha">
-            <SliderCaptcha ref="captchaRef" @verified="handleCaptchaVerified" />
+            <SliderCaptcha ref="captchaRef" @verified="handleCaptchaVerified" @reset="handleCaptchaReset" />
           </div>
           <a-button type="primary" html-type="submit" size="large" block :loading="loading">{{ t('login.submit') }}</a-button>
         </a-form>
@@ -86,6 +86,10 @@ const twoFactorToken = ref('')
 
 function handleCaptchaVerified(proof) {
   captchaProof.value = proof || null
+}
+
+function handleCaptchaReset() {
+  captchaProof.value = null
 }
 
 function resetCaptcha() {

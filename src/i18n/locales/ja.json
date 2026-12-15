@@ -1032,7 +1032,7 @@
   "login.captchaLoading": "スライダー認証を読み込み中…",
   "login.captchaLoadFailed": "スライダー認証の読み込みに失敗しました",
   "login.captchaRetry": "再試行",
-  "login.captchaVerified": "認証完了",
+  "login.captchaVerified": "認証済み",
   "login.captchaRefresh": "更新",
   "login.captchaSliderAria": "スライダー認証ハンドル",
   "login.captchaRequired": "先にスライダー認証を完了してください",

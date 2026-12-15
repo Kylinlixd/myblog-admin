@@ -44,7 +44,38 @@ describe('SliderCaptcha', () => {
     const emitted = wrapper.emitted('verified')
     expect(emitted).toHaveLength(1)
     expect(emitted[0][0]).toEqual({ captchaId: 'captcha-id', captchaX: 132 })
-    expect(wrapper.find('.slider-captcha__handle').attributes('disabled')).toBeDefined()
+    // 验证完成后整个验证区域折叠为紧凑的「已验证」状态
+    expect(wrapper.find('.slider-captcha__stage').exists()).toBe(false)
+    expect(wrapper.find('.slider-captcha__track').exists()).toBe(false)
+    const verified = wrapper.find('.slider-captcha__verified')
+    expect(verified.exists()).toBe(true)
+    expect(verified.text()).toContain('已验证')
+    wrapper.unmount()
+  })
+
+  it('restores the puzzle when the verified state requests a new challenge', async () => {
+    getLoginCaptcha
+      .mockResolvedValueOnce(challengePayload)
+      .mockResolvedValueOnce({ ...challengePayload, captcha_id: 'second-captcha' })
+    const wrapper = mount(SliderCaptcha, { attachTo: document.body })
+    await flushPromises()
+
+    const track = wrapper.find('.slider-captcha__track').element
+    const handle = wrapper.find('.slider-captcha__handle').element
+    Object.defineProperty(track, 'clientWidth', { configurable: true, value: 300 })
+    Object.defineProperty(handle, 'clientWidth', { configurable: true, value: 44 })
+    await wrapper.find('.slider-captcha__handle').trigger('pointerdown', { clientX: 100, button: 0, pointerId: 1 })
+    await wrapper.find('.slider-captcha__handle').trigger('pointermove', { clientX: 228, pointerId: 1 })
+    await wrapper.find('.slider-captcha__handle').trigger('pointerup', { clientX: 228, pointerId: 1 })
+    expect(wrapper.find('.slider-captcha__verified').exists()).toBe(true)
+
+    await wrapper.find('.slider-captcha__verified .slider-captcha__refresh').trigger('click')
+    await flushPromises()
+
+    expect(getLoginCaptcha).toHaveBeenCalledTimes(2)
+    expect(wrapper.find('.slider-captcha__verified').exists()).toBe(false)
+    expect(wrapper.find('.slider-captcha__stage').exists()).toBe(true)
+    expect(wrapper.find('.slider-captcha__bg').attributes('src')).toBe(challengePayload.bg_image)
     wrapper.unmount()
   })
 

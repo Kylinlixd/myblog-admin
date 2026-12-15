@@ -1040,7 +1040,7 @@
   "login.captchaLoading": "Cargando verificación deslizante…",
   "login.captchaLoadFailed": "No se pudo cargar la verificación deslizante",
   "login.captchaRetry": "Reintentar",
-  "login.captchaVerified": "Verificación completada",
+  "login.captchaVerified": "Verificado",
   "login.captchaRefresh": "Cambiar",
   "login.captchaSliderAria": "Control de verificación deslizante",
   "login.captchaRequired": "Completa primero la verificación deslizante",

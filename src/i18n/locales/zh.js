@@ -1033,7 +1033,7 @@ export default {
   "login.captchaLoading": "正在加载滑动验证…",
   "login.captchaLoadFailed": "滑动验证加载失败",
   "login.captchaRetry": "点击重试",
-  "login.captchaVerified": "验证完成",
+  "login.captchaVerified": "已验证",
   "login.captchaRefresh": "换一张",
   "login.captchaSliderAria": "滑动验证滑块",
   "login.captchaRequired": "请先完成滑动验证",

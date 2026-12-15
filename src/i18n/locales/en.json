@@ -1040,7 +1040,7 @@
   "login.captchaLoading": "Loading slider verification…",
   "login.captchaLoadFailed": "Could not load slider verification",
   "login.captchaRetry": "Retry",
-  "login.captchaVerified": "Verification complete",
+  "login.captchaVerified": "Verified",
   "login.captchaRefresh": "Refresh",
   "login.captchaSliderAria": "Slider verification handle",
   "login.captchaRequired": "Please complete the slider verification first",

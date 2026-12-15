@@ -1040,7 +1040,7 @@
   "login.captchaLoading": "Chargement de la vérification par glissement…",
   "login.captchaLoadFailed": "Impossible de charger la vérification par glissement",
   "login.captchaRetry": "Réessayer",
-  "login.captchaVerified": "Vérification terminée",
+  "login.captchaVerified": "Vérifié",
   "login.captchaRefresh": "Actualiser",
   "login.captchaSliderAria": "Curseur de vérification",
   "login.captchaRequired": "Veuillez d’abord terminer la vérification par glissement",
