@@ -726,6 +726,7 @@ const submitComment = async (payload = {}) => {
       nickname: DOMPurify.sanitize(payload.nickname || nickname.value || (userStore.isLoggedIn ? (userStore.nickname || userStore.username) : '') || ''),
       email: DOMPurify.sanitize(payload.email || email.value || ''),
       website: DOMPurify.sanitize(payload.website || website.value || ''),
+      hp: typeof payload.hp === 'string' ? payload.hp : '',
       ...(replyingTo.value ? { parent_id: replyingTo.value.id } : {})
     }
     

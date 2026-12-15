@@ -81,6 +81,7 @@ export const commentDynamic = (id, data) =>
     nickname: data.nickname,
     email: data.email,
     website: data.website,
+    hp: data.hp || '',
     ...(data.parent_id ? { parent_id: data.parent_id } : {})
   })
 

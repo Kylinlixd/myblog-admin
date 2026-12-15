@@ -9,7 +9,8 @@ jest.mock('@/api/auth', () => ({
   login: jest.fn(),
   logout: jest.fn(),
   register: jest.fn(),
-  updateUserProfile: jest.fn()
+  updateUserProfile: jest.fn(),
+  verifyTwoFactor: jest.fn()
 }))
 
 describe('user store session', () => {
@@ -63,6 +64,60 @@ describe('user store session', () => {
     const store = useUserStore()
 
     await expect(store.login('kylin', 'any-password')).rejects.toThrow('网络连接失败')
+    expect(store.isLoggedIn).toBe(false)
+  })
+
+  it('passes the slider captcha proof and keeps the 2FA challenge pending', async () => {
+    const loginRequest = require('@/api/auth').login
+    loginRequest.mockResolvedValueOnce({
+      code: 200,
+      message: '需要两步验证',
+      data: { require_2fa: true, two_factor_token: 'challenge-token', expires_in: 300 }
+    })
+    const store = useUserStore()
+
+    await expect(store.login('kylin', 'secret', { captchaId: 'captcha-id', captchaX: 128 })).resolves.toEqual({
+      require2fa: true,
+      token: 'challenge-token',
+      expiresIn: 300
+    })
+
+    expect(loginRequest).toHaveBeenCalledWith({
+      username: 'kylin',
+      password: 'secret',
+      captcha_id: 'captcha-id',
+      captcha_x: 128
+    })
+    expect(store.twoFactorToken).toBe('challenge-token')
+    expect(store.isLoggedIn).toBe(false)
+  })
+
+  it('completes the session after a valid two-factor code', async () => {
+    const { verifyTwoFactor, getUserInfo } = require('@/api/auth')
+    verifyTwoFactor.mockImplementationOnce(async () => {
+      localStorage.setItem('blog.accessToken', 'access-after-2fa')
+      return { code: 200, data: { access: 'access-after-2fa' } }
+    })
+    getUserInfo.mockResolvedValueOnce({ code: 200, data: { username: 'kylin' } })
+    const store = useUserStore()
+    store.twoFactorToken = 'pending-token'
+
+    await expect(store.verifyTwoFactor('123456')).resolves.toBe(true)
+
+    expect(verifyTwoFactor).toHaveBeenCalledWith({ token: 'pending-token', code: '123456' })
+    expect(store.twoFactorToken).toBe('')
+    expect(store.isLoggedIn).toBe(true)
+    expect(store.username).toBe('kylin')
+  })
+
+  it('keeps the pending challenge when the two-factor code is rejected', async () => {
+    const { verifyTwoFactor } = require('@/api/auth')
+    verifyTwoFactor.mockRejectedValueOnce({ status: 400 })
+    const store = useUserStore()
+    store.twoFactorToken = 'pending-token'
+
+    await expect(store.verifyTwoFactor('000000')).resolves.toBe(false)
+    expect(store.twoFactorToken).toBe('pending-token')
     expect(store.isLoggedIn).toBe(false)
   })
 

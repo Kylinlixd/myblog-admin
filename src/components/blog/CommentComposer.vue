@@ -17,6 +17,13 @@
     <label class="comment-composer__field comment-composer__field--content">
       <textarea v-model="form.content" rows="4" maxlength="500" :placeholder="t('component.contentPlaceholder')" :aria-label="t('component.contentLabel')" />
     </label>
+    <!-- 蜜罐字段：对用户和辅助技术隐藏，正常访客不会填写，批量填表机器人会落入 -->
+    <div class="comment-composer__hp" aria-hidden="true">
+      <label>
+        <span>{{ t('component.website') }}</span>
+        <input v-model="form.hp" type="text" name="hp" tabindex="-1" autocomplete="off" />
+      </label>
+    </div>
     <p v-if="errorMessage" class="comment-composer__error" role="alert">{{ errorMessage }}</p>
     <div class="comment-composer__footer">
       <span>{{ t('component.identityHint') }}</span>
@@ -36,7 +43,7 @@ const props = defineProps({
   resetKey: { type: [String, Number], default: 0 }
 })
 const emit = defineEmits(['submit'])
-const form = reactive({ nickname: '', email: '', website: '', content: '' })
+const form = reactive({ nickname: '', email: '', website: '', content: '', hp: '' })
 const errorMessage = ref('')
 
 onMounted(() => {
@@ -49,6 +56,7 @@ onMounted(() => {
 
 watch(() => props.resetKey, () => {
   form.content = ''
+  form.hp = ''
   errorMessage.value = ''
 })
 
@@ -79,6 +87,7 @@ const handleSubmit = () => {
 .comment-composer textarea:focus { background: #fff; }
 .comment-composer__field--content { display: block; }
 .comment-composer__error { margin: 0 18px 8px; color: #b14f3f; font-size: 12px; }
+.comment-composer__hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; opacity: 0; pointer-events: none; }
 .comment-composer__footer { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 18px 14px; color: #a1978d; font-size: 11px; }
 .comment-composer__footer button { border: 0; border-radius: 999px; padding: 10px 18px; background: #b96f3d; color: #fffaf3; cursor: pointer; font: inherit; font-size: 13px; font-weight: 700; transition: background .2s ease, transform .2s ease; }
 .comment-composer__footer button:hover:not(:disabled) { background: #a96136; transform: translateY(-1px); }

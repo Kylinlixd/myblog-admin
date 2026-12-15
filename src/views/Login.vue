@@ -12,11 +12,34 @@
 
     <section class="login-panel">
       <div class="login-card">
-        <header><span class="login-kicker">WELCOME BACK</span><h2>{{ t('login.title') }}</h2><p>{{ t('login.subtitle') }}</p></header>
+        <header>
+          <span class="login-kicker">WELCOME BACK</span>
+          <h2>{{ twoFactorToken ? t('login.twoFactorTitle') : t('login.title') }}</h2>
+          <p>{{ twoFactorToken ? t('login.twoFactorHint') : t('login.subtitle') }}</p>
+        </header>
 
         <a-alert v-if="loginError" :message="loginError" type="error" show-icon class="login-alert" />
 
-        <a-form :model="form" layout="vertical" @finish="handleLogin">
+        <div v-if="twoFactorToken" class="login-twofactor">
+          <a-form :model="twoFactorForm" layout="vertical" @finish="handleVerifyTwoFactor">
+            <a-form-item :label="t('login.twoFactorCode')" name="code" :rules="[{ required: true, message: t('login.twoFactorCodeRequired') }]">
+              <a-input
+                v-model:value="twoFactorForm.code"
+                size="large"
+                :maxlength="16"
+                inputmode="numeric"
+                autocomplete="one-time-code"
+                :placeholder="t('login.twoFactorPlaceholder')"
+              >
+                <template #prefix><SafetyOutlined /></template>
+              </a-input>
+            </a-form-item>
+            <a-button type="primary" html-type="submit" size="large" block :loading="verifying">{{ t('login.twoFactorSubmit') }}</a-button>
+          </a-form>
+          <button type="button" class="login-twofactor__back" @click="cancelTwoFactor">{{ t('login.twoFactorBack') }}</button>
+        </div>
+
+        <a-form v-else :model="form" layout="vertical" @finish="handleLogin">
           <a-form-item :label="t('login.username')" name="username" :rules="[{ required: true, message: t('login.usernameRequired') }]">
             <a-input v-model:value="form.username" size="large" autocomplete="username" :placeholder="t('login.usernameRequired')">
               <template #prefix><user-outlined /></template>
@@ -27,6 +50,9 @@
               <template #prefix><lock-outlined /></template>
             </a-input-password>
           </a-form-item>
+          <div class="login-captcha">
+            <SliderCaptcha ref="captchaRef" @verified="handleCaptchaVerified" />
+          </div>
           <a-button type="primary" html-type="submit" size="large" block :loading="loading">{{ t('login.submit') }}</a-button>
         </a-form>
 
@@ -39,8 +65,9 @@
 <script setup>
 import { reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { LockOutlined, UserOutlined } from '@ant-design/icons-vue'
+import { LockOutlined, SafetyOutlined, UserOutlined } from '@ant-design/icons-vue'
 
+import SliderCaptcha from '@/components/common/SliderCaptcha.vue'
 import { useUserStore } from '@/stores/user'
 import { t } from '@/i18n'
 
@@ -48,27 +75,96 @@ const route = useRoute()
 const router = useRouter()
 const userStore = useUserStore()
 const form = reactive({ username: '', password: '' })
+const twoFactorForm = reactive({ code: '' })
 const loading = ref(false)
+const verifying = ref(false)
 const loginError = ref('')
 const year = new Date().getFullYear()
+const captchaRef = ref(null)
+const captchaProof = ref(null)
+const twoFactorToken = ref('')
+
+function handleCaptchaVerified(proof) {
+  captchaProof.value = proof || null
+}
+
+function resetCaptcha() {
+  captchaProof.value = null
+  captchaRef.value?.reset?.()
+}
+
+async function navigateAfterLogin() {
+  const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
+  const safeRedirect = requested.startsWith('/') && !requested.startsWith('//')
+  await router.replace(safeRedirect ? requested : '/dashboard')
+}
 
 async function handleLogin() {
+  if (!captchaProof.value) {
+    loginError.value = t('login.captchaRequired')
+    return
+  }
   loading.value = true
   loginError.value = ''
   try {
-    const success = await userStore.login(form.username, form.password)
-    if (!success) {
-      loginError.value = t('login.invalidCredentials')
+    const result = await userStore.login(form.username, form.password, captchaProof.value)
+    if (result && typeof result === 'object' && result.require2fa) {
+      twoFactorToken.value = result.token || userStore.twoFactorToken || ''
+      twoFactorForm.code = ''
+      captchaProof.value = null
       return
     }
-
-    const requested = typeof route.query.redirect === 'string' ? route.query.redirect : ''
-    await router.replace(requested.startsWith('/') ? requested : '/dashboard')
+    if (!result) {
+      loginError.value = t('login.invalidCredentials')
+      resetCaptcha()
+      return
+    }
+    twoFactorToken.value = ''
+    await navigateAfterLogin()
   } catch (error) {
     loginError.value = error?.message || t('login.failedRetry')
+    // 验证码一次有效：无论失败原因是什么（包括限流 429），都换一张新题
+    resetCaptcha()
   } finally {
     loading.value = false
   }
+}
+
+async function handleVerifyTwoFactor() {
+  const code = twoFactorForm.code.trim()
+  if (!code) {
+    loginError.value = t('login.twoFactorCodeRequired')
+    return
+  }
+  verifying.value = true
+  loginError.value = ''
+  try {
+    const success = await userStore.verifyTwoFactor(code)
+    if (!success) {
+      loginError.value = t('login.twoFactorInvalid')
+      return
+    }
+    twoFactorToken.value = ''
+    twoFactorForm.code = ''
+    await navigateAfterLogin()
+  } catch (error) {
+    loginError.value = error?.message || t('login.twoFactorInvalid')
+    if (error?.fieldErrors?.expired) {
+      twoFactorToken.value = ''
+      twoFactorForm.code = ''
+      captchaProof.value = null
+    }
+  } finally {
+    verifying.value = false
+  }
+}
+
+function cancelTwoFactor() {
+  twoFactorToken.value = ''
+  twoFactorForm.code = ''
+  loginError.value = ''
+  userStore.cancelTwoFactor?.()
+  captchaProof.value = null
 }
 </script>
 
@@ -93,6 +189,11 @@ async function handleLogin() {
 .login-card :deep(.ant-form-item-label > label) { color: var(--color-text); font-weight: 650; }
 .login-card :deep(.ant-input-affix-wrapper) { border-radius: 10px; }
 .login-card :deep(.ant-btn) { height: 46px; margin-top: 4px; border-radius: 10px; font-weight: 700; }
+.login-captcha { margin: 2px 0 18px; }
+.login-twofactor { display: grid; gap: 14px; }
+.login-twofactor :deep(.ant-form-item) { margin-bottom: 16px; }
+.login-twofactor__back { justify-self: start; border: 0; padding: 0; background: transparent; color: var(--color-primary); cursor: pointer; font: inherit; font-size: 12px; font-weight: 650; }
+.login-twofactor__back:hover { text-decoration: underline; }
 .login-card footer { display: flex; margin-top: 24px; gap: 6px; font-size: 12px; }
 .login-card footer a:last-child { margin-left: auto; }
 .login-card a { color: var(--color-primary); font-weight: 650; }

@@ -1,7 +1,14 @@
 import { flushPromises, mount } from '@vue/test-utils'
 
 import Profile from '../Profile.vue'
-import { changePassword, uploadAvatar } from '@/api/auth'
+import {
+  changePassword,
+  disableTwoFactor,
+  enableTwoFactor,
+  getTwoFactorStatus,
+  setupTwoFactor,
+  uploadAvatar
+} from '@/api/auth'
 
 const mockUserStore = {
   userInfo: {
@@ -22,6 +29,10 @@ jest.mock('@/stores/user', () => ({
 
 jest.mock('@/api/auth', () => ({
   changePassword: jest.fn(),
+  disableTwoFactor: jest.fn(),
+  enableTwoFactor: jest.fn(),
+  getTwoFactorStatus: jest.fn(),
+  setupTwoFactor: jest.fn(),
   uploadAvatar: jest.fn()
 }))
 
@@ -61,6 +72,13 @@ describe('Profile mounted interactions', () => {
     mockUserStore.getUserInfo.mockResolvedValue(mockUserStore.userInfo)
     changePassword.mockResolvedValue({})
     uploadAvatar.mockResolvedValue({ url: '/media/uploaded-avatar.png' })
+    getTwoFactorStatus.mockResolvedValue({ code: 200, data: { enabled: false, available: true } })
+    setupTwoFactor.mockResolvedValue({
+      code: 200,
+      data: { secret: 'JBSWY3DPEHPK3PXP', otpauth_url: 'otpauth://totp/SilentTime:reader?secret=JBSWY3DPEHPK3PXP' }
+    })
+    enableTwoFactor.mockResolvedValue({ code: 200, data: { enabled: true, recovery_codes: ['AAAA-BBBB', 'CCCC-DDDD'] } })
+    disableTwoFactor.mockResolvedValue({ code: 200, data: { enabled: false } })
   })
 
   it('keeps edited profile fields when saving fails', async () => {
@@ -222,6 +240,49 @@ describe('Profile mounted interactions', () => {
     expect(wrapper.vm.passwordForm.oldPassword).toBe('OldPass1')
     expect(wrapper.vm.passwordForm.newPassword).toBe('NewPass2')
     expect(wrapper.find('.form-error').text()).toContain('原密码错误')
+    wrapper.unmount()
+  })
+
+  it('shows the two-factor setup flow and recovery codes after enabling', async () => {
+    const wrapper = mount(Profile, { global: { stubs: globalStubs } })
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('两步验证')
+    expect(wrapper.find('[data-testid="two-factor-setup"]').exists()).toBe(true)
+
+    await wrapper.vm.handleSetupTwoFactor()
+    await flushPromises()
+
+    expect(setupTwoFactor).toHaveBeenCalled()
+    expect(wrapper.find('[data-testid="two-factor-secret"]').text().replace(/\s/g, '')).toContain('JBSWY3DPEHPK3PXP')
+    expect(wrapper.text()).toContain('otpauth://totp/')
+
+    wrapper.vm.twoFactorForm.code = '123456'
+    await wrapper.vm.handleEnableTwoFactor()
+    await flushPromises()
+
+    expect(enableTwoFactor).toHaveBeenCalledWith({ code: '123456' })
+    expect(wrapper.find('[data-testid="two-factor-recovery-codes"]').text()).toContain('AAAA-BBBB')
+    expect(wrapper.vm.twoFactor.enabled).toBe(true)
+    wrapper.unmount()
+  })
+
+  it('requires the current password before disabling two-factor authentication', async () => {
+    getTwoFactorStatus.mockResolvedValueOnce({ code: 200, data: { enabled: true, available: true } })
+    const wrapper = mount(Profile, { global: { stubs: globalStubs } })
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="two-factor-disable"]').exists()).toBe(true)
+    await wrapper.vm.handleDisableTwoFactor()
+    expect(disableTwoFactor).not.toHaveBeenCalled()
+    expect(wrapper.vm.twoFactorError).toContain('请输入当前密码')
+
+    wrapper.vm.twoFactorForm.password = 'current-password'
+    await wrapper.vm.handleDisableTwoFactor()
+    await flushPromises()
+
+    expect(disableTwoFactor).toHaveBeenCalledWith({ password: 'current-password' })
+    expect(wrapper.vm.twoFactor.enabled).toBe(false)
     wrapper.unmount()
   })
 })

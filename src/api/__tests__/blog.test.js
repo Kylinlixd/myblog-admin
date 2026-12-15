@@ -30,7 +30,19 @@ describe('commentDynamic', () => {
       content: '内容',
       nickname: '访客',
       email: '',
-      website: 'https://example.com'
+      website: 'https://example.com',
+      hp: ''
     })
+  })
+
+  it('passes the honeypot field through to the public comment API', async () => {
+    request.post.mockResolvedValue({ code: 200 })
+    await commentDynamic(66, {
+      content: '内容', nickname: '访客', email: '', website: '', hp: 'bot-filled'
+    })
+
+    expect(request.post).toHaveBeenCalledWith('/api/blog/comments/', expect.objectContaining({
+      hp: 'bot-filled'
+    }))
   })
 })

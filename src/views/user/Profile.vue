@@ -142,6 +142,62 @@
         </a-form>
       </div>
     </a-card>
+
+    <a-card class="two-factor-card">
+      <template #title>
+        <div class="card-header">
+          <div>
+            <strong>{{ t('profile.twoFactorSection') }}</strong>
+            <small class="card-hint">{{ t('profile.twoFactorHint') }}</small>
+          </div>
+          <span class="edit-state" :class="{ 'edit-state--dirty': !twoFactor.enabled }">{{ twoFactor.enabled ? t('profile.twoFactorEnabled') : t('profile.twoFactorDisabled') }}</span>
+        </div>
+      </template>
+
+      <div class="two-factor-layout">
+        <p v-if="!twoFactor.ready" class="two-factor-note">{{ t('common.loading') }}</p>
+        <p v-else-if="twoFactor.available === false" class="two-factor-note">{{ t('profile.twoFactorUnavailable') }}</p>
+        <template v-else-if="twoFactorSetup">
+          <p class="two-factor-note">{{ t('profile.twoFactorSetupHint') }}</p>
+          <div class="two-factor-secret">
+            <span>{{ t('profile.twoFactorSecret') }}</span>
+            <code data-testid="two-factor-secret">{{ formattedSecret }}</code>
+            <a-button size="small" @click="copyText(twoFactorSetup.secret)">{{ t('profile.twoFactorCopy') }}</a-button>
+          </div>
+          <p class="two-factor-uri"><span>{{ t('profile.twoFactorUri') }}</span><code>{{ twoFactorSetup.otpauth_url }}</code></p>
+          <div class="two-factor-row">
+            <a-input v-model:value="twoFactorForm.code" class="two-factor-code" :maxlength="6" inputmode="numeric" autocomplete="one-time-code" :placeholder="t('profile.twoFactorCodePlaceholder')" @press-enter="handleEnableTwoFactor" />
+            <a-button type="primary" data-testid="two-factor-confirm" :loading="twoFactorBusy" @click="handleEnableTwoFactor">{{ t('profile.twoFactorConfirm') }}</a-button>
+            <a-button :disabled="twoFactorBusy" @click="cancelTwoFactorSetup">{{ t('profile.twoFactorCancel') }}</a-button>
+          </div>
+          <p v-if="twoFactorError" class="form-error" role="alert">{{ twoFactorError }}</p>
+        </template>
+        <template v-else-if="recoveryCodes.length">
+          <p class="two-factor-note">{{ t('profile.twoFactorRecoveryHint') }}</p>
+          <ul class="two-factor-recovery-codes" data-testid="two-factor-recovery-codes">
+            <li v-for="code in recoveryCodes" :key="code"><code>{{ code }}</code></li>
+          </ul>
+          <div class="two-factor-row">
+            <a-button size="small" @click="copyText(recoveryCodes.join('\n'))">{{ t('profile.twoFactorCopy') }}</a-button>
+            <a-button type="primary" size="small" @click="recoveryCodes = []">{{ t('profile.twoFactorRecoverySaved') }}</a-button>
+          </div>
+        </template>
+        <template v-else-if="twoFactor.enabled">
+          <div class="two-factor-row">
+            <a-input-password v-model:value="twoFactorForm.password" autocomplete="current-password" :placeholder="t('profile.twoFactorDisablePassword')" />
+            <a-button danger data-testid="two-factor-disable" :loading="twoFactorBusy" @click="handleDisableTwoFactor">{{ t('profile.twoFactorDisable') }}</a-button>
+          </div>
+          <p v-if="twoFactorError" class="form-error" role="alert">{{ twoFactorError }}</p>
+        </template>
+        <template v-else>
+          <p class="two-factor-note">{{ t('profile.twoFactorIdleHint') }}</p>
+          <div class="two-factor-row">
+            <a-button type="primary" data-testid="two-factor-setup" :loading="twoFactorBusy" @click="handleSetupTwoFactor">{{ t('profile.twoFactorSetup') }}</a-button>
+          </div>
+          <p v-if="twoFactorError" class="form-error" role="alert">{{ twoFactorError }}</p>
+        </template>
+      </div>
+    </a-card>
     </div>
   </div>
 </template>
@@ -150,7 +206,14 @@
 import { ref, reactive, computed, onMounted } from 'vue'
 import { message as AntMessage } from 'ant-design-vue'
 import { useUserStore } from '../../stores/user'
-import { changePassword, uploadAvatar } from '../../api/auth'
+import {
+  changePassword,
+  disableTwoFactor,
+  enableTwoFactor,
+  getTwoFactorStatus,
+  setupTwoFactor,
+  uploadAvatar
+} from '../../api/auth'
 import UserAvatar from '../../components/common/UserAvatar.vue'
 import { t, currentLocale } from '@/i18n'
 
@@ -181,6 +244,109 @@ const passwordForm = reactive({
   newPassword: '',
   confirmPassword: ''
 })
+
+// 两步验证状态与表单
+const twoFactor = reactive({ ready: false, enabled: false, available: true })
+const twoFactorSetup = ref(null)
+const twoFactorForm = reactive({ code: '', password: '' })
+const twoFactorBusy = ref(false)
+const twoFactorError = ref('')
+const recoveryCodes = ref([])
+const formattedSecret = computed(() => {
+  const secret = twoFactorSetup.value?.secret || ''
+  return secret.replace(/(.{4})/g, '$1 ').trim()
+})
+
+const loadTwoFactorStatus = async () => {
+  try {
+    const response = await getTwoFactorStatus()
+    const data = response?.data || response || {}
+    twoFactor.enabled = Boolean(data.enabled)
+    twoFactor.available = data.available !== false
+  } catch (error) {
+    twoFactor.available = false
+    twoFactorError.value = error?.message || t('profile.twoFactorStatusFailed')
+  } finally {
+    twoFactor.ready = true
+  }
+}
+
+const handleSetupTwoFactor = async () => {
+  twoFactorBusy.value = true
+  twoFactorError.value = ''
+  try {
+    const response = await setupTwoFactor()
+    const data = response?.data || response
+    if (!data?.secret) throw new Error(t('profile.twoFactorSetupFailed'))
+    twoFactorSetup.value = data
+    twoFactorForm.code = ''
+  } catch (error) {
+    twoFactorError.value = error?.message || t('profile.twoFactorSetupFailed')
+  } finally {
+    twoFactorBusy.value = false
+  }
+}
+
+const cancelTwoFactorSetup = () => {
+  twoFactorSetup.value = null
+  twoFactorForm.code = ''
+  twoFactorError.value = ''
+}
+
+const handleEnableTwoFactor = async () => {
+  const code = twoFactorForm.code.trim()
+  if (!/^\d{6}$/.test(code)) {
+    twoFactorError.value = t('profile.twoFactorCodeRequired')
+    return
+  }
+  twoFactorBusy.value = true
+  twoFactorError.value = ''
+  try {
+    const response = await enableTwoFactor({ code })
+    const data = response?.data || response
+    twoFactor.enabled = true
+    twoFactorSetup.value = null
+    twoFactorForm.code = ''
+    recoveryCodes.value = Array.isArray(data?.recovery_codes) ? data.recovery_codes : []
+    AntMessage.success(t('profile.twoFactorEnabledSuccess'))
+  } catch (error) {
+    twoFactorError.value = error?.message || t('profile.twoFactorCodeInvalid')
+  } finally {
+    twoFactorBusy.value = false
+  }
+}
+
+const handleDisableTwoFactor = async () => {
+  const password = twoFactorForm.password
+  if (!password) {
+    twoFactorError.value = t('profile.twoFactorPasswordRequired')
+    return
+  }
+  twoFactorBusy.value = true
+  twoFactorError.value = ''
+  try {
+    await disableTwoFactor({ password })
+    twoFactor.enabled = false
+    twoFactorForm.password = ''
+    recoveryCodes.value = []
+    AntMessage.success(t('profile.twoFactorDisabledSuccess'))
+  } catch (error) {
+    twoFactorError.value = error?.message || t('profile.twoFactorStatusFailed')
+  } finally {
+    twoFactorBusy.value = false
+  }
+}
+
+const copyText = async (text) => {
+  if (!text) return
+  try {
+    if (!navigator.clipboard?.writeText) throw new Error('clipboard unavailable')
+    await navigator.clipboard.writeText(text)
+    AntMessage.success(t('profile.twoFactorCopied'))
+  } catch (error) {
+    AntMessage.error(t('profile.twoFactorCopyFailed'))
+  }
+}
 
 // 初始化个人资料表单
 const initProfileForm = () => {
@@ -404,6 +570,7 @@ onMounted(async () => {
     // Keep the locally cached profile usable when the refresh is unavailable.
   }
   initProfileForm()
+  await loadTwoFactorStatus()
 })
 </script>
 
@@ -419,6 +586,19 @@ onMounted(async () => {
 .profile-card :deep(.ant-card-body), .password-card :deep(.ant-card-body) { display: flex; flex: 1; flex-direction: column; }
 .profile-card :deep(.ant-card-body) { padding: 18px 20px; }
 .password-card :deep(.ant-card-body) { padding: 18px 20px; }
+.two-factor-card { grid-column: 1 / -1; display: flex; height: 100%; flex-direction: column; margin-bottom: 0; border: 1px solid var(--color-border); border-radius: 16px; box-shadow: var(--shadow-card); }
+.two-factor-card :deep(.ant-card-head) { min-height: 56px; padding-inline: 20px; border-bottom-color: var(--color-border); }
+.two-factor-card :deep(.ant-card-body) { padding: 18px 20px; }
+.two-factor-layout { display: grid; gap: 12px; }
+.two-factor-note { margin: 0; color: var(--color-text-secondary); font-size: 13px; line-height: 1.6; }
+.two-factor-secret { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid #d8e0eb; border-radius: 10px; background: #f7f9fc; color: var(--color-text-secondary); font-size: 12px; }
+.two-factor-secret code { color: var(--color-text); font-size: 14px; letter-spacing: .08em; overflow-wrap: anywhere; }
+.two-factor-uri { display: grid; gap: 4px; margin: 0; color: var(--color-text-muted); font-size: 11px; }
+.two-factor-uri code { display: block; padding: 8px 10px; border-radius: 8px; background: #f5f7fa; color: #526175; font-size: 11px; overflow-wrap: anywhere; }
+.two-factor-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.two-factor-code { max-width: 180px; }
+.two-factor-recovery-codes { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.two-factor-recovery-codes code { display: block; padding: 8px 10px; border-radius: 8px; background: #f5f7fa; color: var(--color-text); font-size: 13px; letter-spacing: .06em; text-align: center; }
 .card-header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
 .card-header strong { display: block; color: var(--color-text); font-size: 16px; font-weight: 700; }
 .card-hint { display: block; margin-top: 4px; color: var(--color-text-muted); font-size: 12px; font-weight: 400; }
@@ -464,7 +644,7 @@ onMounted(async () => {
 .form-actions .ant-btn { border-radius: 8px; transition: color .2s ease, background-color .2s ease, border-color .2s ease, box-shadow .2s ease; }
 @media (max-width: 760px) {
   .settings-grid { grid-template-columns: 1fr; gap: 14px; }
-  .profile-card, .password-card { display: block; height: auto; }
+  .profile-card, .password-card, .two-factor-card { display: block; height: auto; }
   .profile-card :deep(.ant-card-body), .password-card :deep(.ant-card-body) { display: block; }
   .profile-container { width: auto; padding: 8px 14px 28px; }
   .page-header { align-items: flex-start; margin-bottom: 18px; }

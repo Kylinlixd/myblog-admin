@@ -6,7 +6,8 @@ import {
   login as loginRequest,
   logout as logoutRequest,
   register as registerRequest,
-  updateUserProfile
+  updateUserProfile,
+  verifyTwoFactor as verifyTwoFactorRequest
 } from '@/api/auth'
 import {
   clearSession,
@@ -29,7 +30,8 @@ export const useUserStore = defineStore('user', {
     userInfo: readUser(),
     accessToken: getAccessToken(),
     refreshToken: getRefreshToken(),
-    initialized: false
+    initialized: false,
+    twoFactorToken: ''
   }),
 
   getters: {
@@ -60,10 +62,25 @@ export const useUserStore = defineStore('user', {
       return this.userInfo
     },
 
-    async login(username, password) {
+    async login(username, password, captcha = {}) {
       this.clearUserData()
       try {
-        await loginRequest({ username, password })
+        const response = await loginRequest({
+          username,
+          password,
+          captcha_id: captcha?.captchaId ?? captcha?.captcha_id,
+          captcha_x: captcha?.captchaX ?? captcha?.captcha_x
+        })
+        const payload = response?.data || response || {}
+        if (payload.require_2fa) {
+          this.twoFactorToken = payload.two_factor_token || ''
+          return {
+            require2fa: true,
+            token: this.twoFactorToken,
+            expiresIn: payload.expires_in || 0
+          }
+        }
+        this.twoFactorToken = ''
         this.syncSession()
         await this.getUserInfo()
         this.initialized = true
@@ -71,10 +88,37 @@ export const useUserStore = defineStore('user', {
       } catch (error) {
         this.clearUserData()
         // 400/401 属于凭证错误，由登录页展示「用户名或密码错误」；
-        // 网络、超时、5xx 等继续向上抛，避免被误报成密码错误
+        // 验证码失效（428）、限流（429）、网络与 5xx 等继续向上抛，避免误报
         if (error?.status === 400 || error?.status === 401) return false
         throw error
       }
+    },
+
+    async verifyTwoFactor(code) {
+      if (!this.twoFactorToken) return false
+      try {
+        await verifyTwoFactorRequest({ token: this.twoFactorToken, code })
+        this.twoFactorToken = ''
+        this.syncSession()
+        await this.getUserInfo()
+        this.initialized = true
+        return true
+      } catch (error) {
+        // 验证码错误返回 400，保留挑战令牌让用户可以重试；
+        // 挑战已过期/作废（data.expired）时清理令牌并交给页面返回登录表单
+        if (error?.status === 400) {
+          if (error?.fieldErrors?.expired) {
+            this.twoFactorToken = ''
+            throw error
+          }
+          return false
+        }
+        throw error
+      }
+    },
+
+    cancelTwoFactor() {
+      this.twoFactorToken = ''
     },
 
     async register(userData) {
@@ -111,6 +155,7 @@ export const useUserStore = defineStore('user', {
       this.userInfo = null
       this.accessToken = ''
       this.refreshToken = ''
+      this.twoFactorToken = ''
       this.initialized = false
     },
 

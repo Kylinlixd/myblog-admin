@@ -18,7 +18,36 @@ export function persistAuthResponse(response) {
 
 export async function login(data) {
   const response = await request.post('/api/auth/login/', data)
+  const payload = response?.data || response
+  // 账号开启两步验证时，第一步只返回短期挑战令牌，尚无可保存的 access token。
+  if (payload?.require_2fa) return response
   return persistAuthResponse(response)
+}
+
+export async function verifyTwoFactor({ token, code }) {
+  const response = await request.post('/api/auth/2fa/verify/', { token, code })
+  return persistAuthResponse(response)
+}
+
+export async function getLoginCaptcha() {
+  const response = await request.get('/api/auth/captcha/')
+  return response?.data || response
+}
+
+export async function getTwoFactorStatus() {
+  return request.get('/api/auth/2fa/status/')
+}
+
+export async function setupTwoFactor() {
+  return request.post('/api/auth/2fa/setup/')
+}
+
+export async function enableTwoFactor({ code }) {
+  return request.post('/api/auth/2fa/enable/', { code })
+}
+
+export async function disableTwoFactor({ password }) {
+  return request.post('/api/auth/2fa/disable/', { password })
 }
 
 export async function register(data) {
